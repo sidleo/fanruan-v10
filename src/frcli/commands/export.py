@@ -16,6 +16,22 @@ def get_client(instance_name=None) -> FineReportClient:
     return FineReportClient(config)
 
 
+def _assert_server_path(report_path: str):
+    """export 只导出服务端模板：拦住本地文件路径，别让平台回「当前账号无此接口权限」。
+
+    实测（2026-11-30 两个真实会话）：把本地下载的 .cpt 或 /tmp/x.cpt 传给 export，
+    CLI 把它当服务端报表路径发出去，平台返回出错页「当前账号无此接口权限（该接口需管理员）」，
+    调用方据此去查账号权限、白查一轮。先上传、再用服务端路径导出才是正路。
+    """
+    raw = str(report_path)
+    looks_local = raw.startswith(("/", "./", "../", "~")) or Path(raw).expanduser().exists()
+    if looks_local:
+        raise ExportError(
+            f"export 只支持服务端模板路径，收到本地文件 {raw!r}。"
+            "请先 `frcli report upload` 上传，再用服务端路径导出（`frcli report list` 可查）。"
+            "直接传本地路径时，平台会误报「当前账号无此接口权限」之类的错误。")
+
+
 @click.group("export")
 def export_group():
     """导出报表为各种格式"""
@@ -29,6 +45,10 @@ def export_group():
 @click.option("-i", "--instance", help="FineReport 实例名")
 def export_pdf(report_path, output, params, instance):
     """导出报表为 PDF"""
+    try:
+        _assert_server_path(report_path)
+    except Exception as e:
+        error(e)
     output = output or f"{report_path.split('/')[-1].rsplit('.', 1)[0]}.pdf"
     params_dict = json.loads(params) if params else {}
 
@@ -55,6 +75,10 @@ def export_pdf(report_path, output, params, instance):
 @click.option("-i", "--instance", help="FineReport 实例名")
 def export_excel(report_path, output, params, instance):
     """导出报表为 Excel"""
+    try:
+        _assert_server_path(report_path)
+    except Exception as e:
+        error(e)
     output = output or f"{report_path.split('/')[-1].rsplit('.', 1)[0]}.xlsx"
     params_dict = json.loads(params) if params else {}
 
@@ -81,6 +105,10 @@ def export_excel(report_path, output, params, instance):
 @click.option("-i", "--instance", help="FineReport 实例名")
 def export_word(report_path, output, params, instance):
     """导出报表为 Word（⚠️ 服务端实际返回 RTF，产物落盘为 .rtf）"""
+    try:
+        _assert_server_path(report_path)
+    except Exception as e:
+        error(e)
     output = output or f"{report_path.split('/')[-1].rsplit('.', 1)[0]}.rtf"
     params_dict = json.loads(params) if params else {}
 
@@ -107,6 +135,10 @@ def export_word(report_path, output, params, instance):
 @click.option("-i", "--instance", help="FineReport 实例名")
 def export_image(report_path, output, params, instance):
     """导出报表为图片"""
+    try:
+        _assert_server_path(report_path)
+    except Exception as e:
+        error(e)
     output = output or f"{report_path.split('/')[-1].rsplit('.', 1)[0]}.png"
     params_dict = json.loads(params) if params else {}
 
@@ -133,6 +165,10 @@ def export_image(report_path, output, params, instance):
 @click.option("-i", "--instance", help="FineReport 实例名")
 def export_csv(report_path, output, params, instance):
     """导出报表为 CSV"""
+    try:
+        _assert_server_path(report_path)
+    except Exception as e:
+        error(e)
     output = output or f"{report_path.split('/')[-1].rsplit('.', 1)[0]}.csv"
     params_dict = json.loads(params) if params else {}
 
@@ -237,6 +273,7 @@ def export_batch(manifest_path, instance):
                 seen_outputs[output] = i
 
             try:
+                _assert_server_path(report_path)
                 result = client.export_report(report_path, format, output, params)
                 # 参数矩阵下同一报表会有多份产物：每条都带本次 params 与落盘路径，
                 # 否则失败条目只能靠文件 mtime 猜是哪一项（实测踩过）。
