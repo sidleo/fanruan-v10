@@ -80,6 +80,7 @@ _HTML_ERROR_PAGE_MARKERS = (
     "出错页面".encode("utf-8"), b"oops!!!",
     b'class="detail-message"', b"class='detail-message'",
     b'class="simple-message"', b"class='simple-message'",
+    b"fine-redirect-defined-form",
 )
 
 # 平台出错页里的本地化 key，翻成人话（detail-message 为空时只剩它们）
@@ -102,6 +103,31 @@ def _reason_from(text: str, pat) -> str:
     return reason
 
 
+#: 平台「重定向到 404.cpt」的出错页没有 detail-message，原因藏在隐藏表单里：
+#: `<input value="错误代码:11300004 没有找到模板文件:…" type="hidden" name="message"/>`。
+#: 属性顺序不固定（实测 value 在 name 前面），按标签解析属性，不能写死顺序正则。
+_HTML_INPUT_TAG = re.compile(r"<input\b[^>]*>", re.I)
+_HTML_ATTR = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+
+
+def _redirect_form_message(text: str) -> str:
+    """重定向出错页的隐藏输入 `name="message"` 原文（HTML 实体已解码）。"""
+    raw = text or ""
+    for tag in _HTML_INPUT_TAG.finditer(raw):
+        attrs = {}
+        for m in _HTML_ATTR.finditer(tag.group(0)):
+            val = m.group(2) if m.group(2) is not None else (
+                m.group(3) if m.group(3) is not None else m.group(4))
+            attrs[m.group(1).lower()] = html.unescape(val or "")
+        if attrs.get("name") == "message" and attrs.get("value", "").strip():
+            return attrs["value"].strip()
+    m = re.search(r"""<textarea[^>]*name=["']message["'][^>]*>(.*?)</textarea>""",
+                  raw, re.S | re.I)
+    if m:
+        return html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip()
+    return ""
+
+
 def _html_error_reason(text: str) -> str:
     """从平台 HTML 出错页里取出**平台原文**：优先 `detail-message`，空则退到 `simple-message`，再本地化。
 
@@ -116,7 +142,8 @@ def _html_error_reason(text: str) -> str:
     两边都得能回答"平台到底说了什么"，否则用户只能自己去解产物文件。
     """
     reason = (_reason_from(text, _HTML_ERROR_MSG)
-              or _reason_from(text, _HTML_ERROR_MSG_CLASS))
+              or _reason_from(text, _HTML_ERROR_MSG_CLASS)
+              or _redirect_form_message(text))
     return _LOCALE_TEXT.get(reason, reason)
 
 
@@ -128,6 +155,7 @@ _MEMORY_GUARD_ADVICE = ("平台内存保护（数据量过大触发保护机制�
                         "或分批导出；`--params '{\"extype\":\"simple\"}'` **不解除**该保护；"
                         "管理员可在 智能运维-内存管理-模板限制 中调整上限")
 _EXPORT_ERROR_CODE_ADVICE = {
+    "11300004": "模板不存在：核对服务端路径是否抄错（`frcli report list` 查），且路径不要带前导 `/` 或 `//doc//`",
     "11300002": "该错误码实测为宽表/大行高超出分页导出的页面设置所致，"
                 "加 `--params '{\"extype\":\"simple\"}'` 改原样导出后重试",
     "数据量过大": _MEMORY_GUARD_ADVICE,
