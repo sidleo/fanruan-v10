@@ -219,6 +219,8 @@ def plan_edit(text: str, dataset: str = None, sql: str = None, sql_file: str = N
     """在内存里算出编辑后的文本与变更清单（不碰网络）。"""
     changes = []
     new_text = text
+    dataset = cptxml._unescape_xml(dataset.strip()) if dataset else dataset
+    param = cptxml._unescape_xml(param.strip()) if param else param
     if default is not None and default_formula is not None:
         raise ApiError("--default 与 --default-formula 只能给一个")
     tds = {t["name"]: t for t in cptxml.table_datas(text)}
@@ -870,6 +872,7 @@ def param_pair(item):
 
 
 def _dataset(text: str, name: str):
+    name = cptxml._unescape_xml((name or "").strip())
     hit = [t for t in cptxml.table_datas(text) if t["name"] == name]
     if not hit:
         raise ApiError(f"模板里没有数据集 {name!r}；现有: "

@@ -37,6 +37,19 @@ def cells_of(text, name="main", block=None):
     return {c.at: c for c in grid.cells}
 
 
+def test_sheet_name_with_entities_is_logical():
+    """回归（2026-12-01）：sheet 名带 `&` 时按逻辑名选择/改名，不要求用户传 `&amp;`。"""
+    text = ('<WorkBook><Report class="com.fanruan.report.worksheet.WorkSheet" name="S&amp;T">'
+            '<CellElementList/></Report></WorkBook>')
+    assert cptxml.sheet_names(text) == ["S&T"]
+    assert cptxml.pick_sheet(text, "S&T").attrs.get("name") == "S&amp;T"
+    assert cptxml.pick_sheet(text, "S&amp;T").attrs.get("name") == "S&amp;T"
+
+    renamed = cptxml.rename_sheet(text, "S&T", "N&M")
+    assert cptxml.sheet_names(renamed) == ["N&M"]
+    assert 'name="N&amp;M"' in renamed and "N&amp;amp;M" not in renamed
+
+
 def test_cell_binding_read_returns_logical_dataset_name():
     """读取路径也要还原实体：`cell --list` / `find_cell` 不能显示 `销售&amp;目标`。"""
     text = book(cell("A1", binding="销售&目标.v"))

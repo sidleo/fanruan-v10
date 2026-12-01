@@ -288,7 +288,7 @@ def parameters_of(text: str, td: Element):
         o = _sub_elements(text, p, "O")
         o_el = o[0] if o else None
         out.append({
-            "name": attrs[0].attrs.get("name", "") if attrs else "",
+            "name": _unescape_xml(attrs[0].attrs.get("name", "")) if attrs else "",
             **default_value(text, o_el),
             "element": p,
             "default_element": o_el,
@@ -586,7 +586,7 @@ def sheet_elements(text: str):
 
 
 def sheet_names(text: str):
-    return [el.attrs.get("name", "") for el in sheet_elements(text)]
+    return [_unescape_xml(el.attrs.get("name", "")) for el in sheet_elements(text)]
 
 
 def pick_sheet(text: str, sheet: str = None) -> Element:
@@ -602,8 +602,9 @@ def pick_sheet(text: str, sheet: str = None) -> Element:
         raise ApiError("模板里没有 <Report> 元素，不是可编辑的 cpt 版面")
     if sheet is None:
         return sheets[0]
+    target = _unescape_xml(str(sheet).strip())
     for el in sheets:
-        if el.attrs.get("name") == sheet:
+        if _unescape_xml(el.attrs.get("name", "")) == target:
             return el
     raise ApiError(f"模板里没有名为 {sheet!r} 的 sheet；现有: "
                    f"{', '.join(repr(n) for n in sheet_names(text)) or '(无)'}")
@@ -636,7 +637,7 @@ def cells(text: str, sheet: str = None):
     container = cell_container(text, sheet)
     if container is None:
         return []
-    name = pick_sheet(text, sheet).attrs.get("name", "")
+    name = _unescape_xml(pick_sheet(text, sheet).attrs.get("name", ""))
     out = [_cell_info(text, el, name) for el in _sub_elements(text, container, "C")]
     out.sort(key=lambda x: (x["r"], x["c"]))
     return out
@@ -1862,7 +1863,7 @@ def panel_widgets(text: str) -> list:
         defaults = default_value(text, o)
         if o is None and val is not None:
             defaults["default"] = val.text(text).strip()
-        item = {"param": name.attrs.get("name") if name is not None else None,
+        item = {"param": _unescape_xml(name.attrs.get("name", "")) if name is not None else None,
                 "class": inner.attrs.get("class", "").rsplit(".", 1)[-1],
                 "options": opts, **defaults}
         if bounds is not None:
@@ -1899,6 +1900,7 @@ def add_panel_widget(text: str, param: str, kind: str = "combo", options=(), def
                      label: str = None, x: int = 30, y: int = 20, width: int = 120,
                      height: int = 21, default_formula: str = None):
     """往参数面板加/换一个控件（同名控件会被替换）。"""
+    param = _unescape_xml((param or "").strip())
     text = ensure_panel(text)
     panel = panel_element(text)
     snippet = widget_xml(param, kind, options, default, label, x, y, width, height,
@@ -2337,7 +2339,7 @@ def template_parameters(text: str):
         defaults = default_value(text, o)
         if o is None:
             defaults["default"] = ""
-        out.append({"name": attrs.attrs.get("name", "") if attrs else "",
+        out.append({"name": _unescape_xml(attrs.attrs.get("name", "")) if attrs else "",
                     **defaults,
                     "element": p, "default_element": o})
     return out
@@ -2379,7 +2381,7 @@ def set_default_value(text: str, parent: Element, default: str = None,
 def add_template_parameter(text: str, name: str, default: str = None,
                            formula: str = None) -> tuple:
     """登记一个模板参数（已存在则只改默认值），返回 (新文本, 动作)。"""
-    name = (name or "").strip()
+    name = _unescape_xml((name or "").strip())
     if not name:
         raise ApiError("模板参数名不能为空")
     exists = [p for p in template_parameters(text) if p["name"] == name]
@@ -2396,6 +2398,7 @@ def add_template_parameter(text: str, name: str, default: str = None,
 
 
 def remove_template_parameter(text: str, name: str) -> tuple:
+    name = _unescape_xml((name or "").strip())
     hit = [p for p in template_parameters(text) if p["name"] == name]
     if not hit:
         raise ApiError(f"模板里没有参数 {name!r}；现有: "
@@ -2437,6 +2440,8 @@ def sql_signature(sql: str):
 
 def add_dataset_parameter(text: str, dataset: str, name: str, default: str = "") -> tuple:
     """给已有数据集补一个 `<Parameter>`（已存在则改默认值）。"""
+    dataset = _unescape_xml((dataset or "").strip())
+    name = _unescape_xml((name or "").strip())
     hit = [t for t in table_datas(text) if t["name"] == dataset]
     if not hit:
         raise ApiError(f"模板里没有数据集 {dataset!r}；现有: "
@@ -2671,7 +2676,7 @@ def add_sheet(text: str, name: str, clone_from: str = None) -> tuple:
     手工把 `<Report>` 块拼进 XML —— 这里补上这条能力。
     """
     import re as _re
-    name = (name or "").strip()
+    name = _unescape_xml((name or "").strip())
     if not name:
         raise ApiError("sheet 名不能为空")
     if name in sheet_names(text):
@@ -2681,8 +2686,9 @@ def add_sheet(text: str, name: str, clone_from: str = None) -> tuple:
         raise ApiError("模板里没有 <Report> sheet，不是可编辑的 cpt 版面")
     src = None
     if clone_from:
+        clone_from = _unescape_xml(clone_from.strip())
         for el in sheets:
-            if (el.attrs.get("name") or "").strip() == clone_from:
+            if _unescape_xml((el.attrs.get("name") or "").strip()) == clone_from:
                 src = el; break
         if src is None:
             raise ApiError(f"找不到要克隆的 sheet {clone_from!r}；现有: "
@@ -2710,23 +2716,25 @@ def add_sheet(text: str, name: str, clone_from: str = None) -> tuple:
 
 
 def remove_sheet(text: str, name: str) -> str:
+    name = _unescape_xml((name or "").strip())
     if len(sheet_names(text)) <= 1:
         raise ApiError("只剩一张 sheet，不能删（模板至少要有一张）")
     for el in sheet_elements(text):
-        if (el.attrs.get("name") or "").strip() == name:
+        if _unescape_xml((el.attrs.get("name") or "").strip()) == name:
             return text[:el.open_start] + text[el.close_end:]
     raise ApiError(f"找不到 sheet {name!r}；现有: {', '.join(sheet_names(text))}")
 
 
 def rename_sheet(text: str, old: str, new: str) -> str:
     import re as _re
-    new = (new or "").strip()
+    new = _unescape_xml((new or "").strip())
+    old = _unescape_xml((old or "").strip())
     if not new:
         raise ApiError("新 sheet 名不能为空")
     if new in sheet_names(text):
         raise ApiError(f"sheet {new!r} 已存在")
     for el in sheet_elements(text):
-        if (el.attrs.get("name") or "").strip() == old:
+        if _unescape_xml((el.attrs.get("name") or "").strip()) == old:
             block = text[el.open_start:el.close_end]
             m = _re.search(r"<Report\b[^>]*>", block)
             head = m.group(0)

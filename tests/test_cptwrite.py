@@ -323,6 +323,44 @@ def test_dataset_name_with_xml_entities_is_logical():
     assert cptxml.dataset_names(text) == ["ds1"]
 
 
+def test_dataset_param_name_with_entities_is_logical():
+    """回归（2026-12-01）：数据集参数名带 `&` 时，读/比较/写都要按逻辑名，不能静默重复。"""
+    text = cptxml.add_dataset(cptxml.empty_skeleton(),
+                              cptxml.dataset_xml("ds", "conn", "select 1", params=[("a&b", "1")]),
+                              "ds")
+    assert cptxml.table_datas(text)[0]["parameters"][0]["name"] == "a&b"
+
+    t, how = cptxml.add_dataset_parameter(text, "ds", "a&b", "1")
+    assert how == "unchanged"
+    t, how = cptxml.add_dataset_parameter(text, "ds", "a&b", "2")
+    assert how == "default-updated"
+    params = cptxml.table_datas(t)[0]["parameters"]
+    assert [p["name"] for p in params] == ["a&b"]
+    assert "a&amp;b" in t and "a&amp;amp;b" not in t
+
+    # 旧写法（传转义名）仍应命中同一个参数，而不是再加一个
+    t2, how2 = cptxml.add_dataset_parameter(text, "ds", "a&amp;b", "2")
+    assert how2 == "default-updated"
+    assert len(cptxml.table_datas(t2)[0]["parameters"]) == 1
+
+
+def test_template_param_name_with_entities_is_logical():
+    t, how = cptxml.add_template_parameter(cptxml.empty_skeleton(), "p&q", "1")
+    assert how == "added"
+    assert cptxml.template_parameters(t)[0]["name"] == "p&q"
+
+    t2, how2 = cptxml.add_template_parameter(t, "p&q", "2")
+    assert how2 == "default-updated"
+    assert [p["name"] for p in cptxml.template_parameters(t2)] == ["p&q"]
+
+    t3, how3 = cptxml.add_template_parameter(t, "p&amp;q", "2")   # 旧写法兼容
+    assert how3 == "default-updated"
+    assert len(cptxml.template_parameters(t3)) == 1
+
+    t4, how4 = cptxml.remove_template_parameter(t, "p&q")
+    assert how4 == "removed" and cptxml.template_parameters(t4) == []
+
+
 def test_add_dataset_into_empty_map_is_selfclosed_then_open():
     text = cptxml.empty_skeleton()
     text = cptxml.add_dataset(text, cptxml.dataset_xml("ds1", "c", "select 1"), "ds1")
