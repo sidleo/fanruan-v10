@@ -165,6 +165,18 @@ def test_substitute_params_missing_param_raises_with_name():
         D.substitute_params("select '${sdate}', '${edate}'", {"sdate": "x"})
 
 
+def test_substitute_params_formula_placeholder_hint_and_workaround():
+    """回归（2026-12-02）：`${if(...)}`/`${substitute(...)}` 是平台公式，不是参数名；
+    报错要说清楚，并说明结构预览时可用表达式当键。"""
+    sql = "select * from t where d='${if(len(vendor)=0,\'--\',\'\')}'"
+    with pytest.raises(ApiError) as ei:
+        D.substitute_params(sql, {})
+    msg = str(ei.value)
+    assert "平台公式" in msg and "if(len(vendor)" in msg
+    out = D.substitute_params(sql, {"if(len(vendor)=0,'--','')": "--"})
+    assert out == "select * from t where d='--'"
+
+
 def test_substitute_params_none_becomes_empty_string():
     assert D.substitute_params("select '${x}'", {"x": None}) == "select ''"
 

@@ -121,7 +121,15 @@ def substitute_params(sql: str, params: dict) -> str:
     out = re.sub(r"\$\{([^}]+)\}", repl, sql)
     if used:
         missing = sorted(set(used))
-        raise ApiError("数据集 SQL 缺少参数：" + ", ".join(missing) + "（用 --params 传入）")
+        formulas = [x for x in missing if not re.fullmatch(r"[A-Za-z_][\w.]*", x)]
+        hint = ""
+        if formulas:
+            shown = ", ".join("${" + x + "}" for x in formulas[:3])
+            hint = (f"；其中 {shown} 看起来是**平台公式**（不是参数名），本地预览不做公式求值。"
+                    "只做结构预览时，可把表达式原样作为 --params 的键，值填该表达式应产出的 SQL 片段"
+                    "（如列表就填 'P001','P002'；不是任意值）")
+        raise ApiError("数据集 SQL 缺少参数：" + ", ".join(missing)
+                       + "（用 --params 传入）" + hint)
     return out
 
 

@@ -2,7 +2,7 @@
 name: fanruan-v10
 description: "使用 frcli 命令行工具操作 FineReport V10 报表服务器（帆软决策平台）。覆盖 10 个命令组：server(多实例配置) / report(模板目录·参数·数据集SQL·服务器数据集·模板上传覆盖删除·**本地Demo检索与设计画像 local-examples/local-profile/local-inspect**·**模板从零创作 new/cell/dataset/param/style/table/crosstab/highlight/page/chart/widget/link**) / export(PDF·Excel·Word·图片·CSV·批量) / attach(附件上传下载) / system(版本·健康·模块·权限·登录策略) / **inspect(运行时巡检·模板性能分析·各环节/单元格耗时)** / entry(平台条目·消息) / user(用户·部门·岗位) / schedule(定时任务·执行记录·日志节点树) / rpc(远程设计RPC·只读白名单·写需--yes)。触发词：FineReport、帆软、**本地Demo/样例学习/设计画像/报表选型/信息层级/版式设计/视觉技巧/图表选型/交互设计**、**运行时巡检/模板性能分析/runtime-inspection/性能瓶颈**、报表导出、.cpt、决策平台、定时任务、服务器数据集、数据集字段、**数据集预览**、**函数检索/公式检查/动态默认值**、执行记录、附件、改模板、上传模板、覆盖模板、**画图/图表/柱状图/折线图/饼图、交叉表、条件属性/标红/热力图、参数面板/控件、钻取/超链接、组内小计/占比/同比/环比/累计、页眉页脚/页码/重复标题行**。通过远程设计通道可直接写服务端模板（report upload/delete）或**从零创作报表**（report new/table/cell/dataset，见 references/cpt-authoring.md），不再需要 Designer。导出会真实触发服务端报表计算，产物必须校验魔数并调大超时。"
 metadata:
-  version: 0.11.16
+  version: 0.11.17
   requires:
     bins: ["frcli"]
   cliHelp: "frcli --help"
@@ -383,6 +383,10 @@ frcli schedule setting
 `export image` 报 `错误代码:11100023 导出图片过大，请减少导出的内容`：平台对单张 PNG 有尺寸/内容上限，
 不是 CLI 故障；改用 `export pdf`/`export excel`，或减少列数/拆 sheet 后再出图。
 
+**数据集 SQL 里的 `${...}` 可能是平台公式**（如 `${if(len(vendor)=0,'--','')}`、`${substitute(pur_org,",","','")}`），
+不是参数名。`report datasets --preview` 的本地替换不认识公式，会报「缺少参数」——错误信息 0.11.17 起会提示
+这是公式，并说明结构预览时把表达式原样当 `--params` 的键、值填该表达式应产出的 SQL 片段。
+
 **`extype=simple` 导出的 xlsx 可能缺 `<dimension ref>`**：Excel/openpyxl 会只显示 A1 一格（数据其实都在
 `<sheetData>` 里）。验收时按 `xl/worksheets/sheetN.xml` 读，或补 `<dimension ref="A1:XXn"/>` 后再交付；
 不要据此判定导出失败（2026-11 真实会话两次踩到，都是原样导出的大模板）。
@@ -485,7 +489,9 @@ rm -f ~/.frcli/tokens/*.json    # 下次调用自动重登
 - `-f/--format` 是**子命令**选项，必须写在子命令后面：`frcli report list -f json`；写成 `frcli -f json report list`
   会报 `Error: No such option: -f`（2026-10-29 真实会话踩过一次，不是命令缺失）。
 - 确认/条数选项易猜错：`report delete` 用 `--force`（不是 `--yes`）；`local-examples` 的条数是 `-n/--limit`（不是 `--list`）——
-   `-n/--limit` 上限 1000（`local-inspect -n 2000` 会报 `Invalid value ... 1<=x<=1000`）。
+   `-n/--limit` 上限 1000（`local-inspect -n 2000` 会报 `Invalid value ... 1<=x<=1000`）；
+   `report preview --rows` 同样上限 1000。
+- `report datasets` 没有 `--local`：本地模板用 `report local-inspect` / `report datasets`（远端）两条路。
   2026-11 真实会话各猜错一次；先 `--help` 比试错快。
 - `user me` **固定输出 JSON、没有 `-f/--format`**（同组 `user list/departments/posts` 都有，别类推）；
   2026-11 真实会话猜过一次 `-f json`。
