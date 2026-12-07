@@ -694,7 +694,7 @@ class FineReportClient:
         """导出报表到文件"""
         self._ensure_auth()
         fr_format = self.FORMAT_MAP.get(format.lower(), format)
-        request_params = {"reportlet": report_path, "format": fr_format}
+        request_params = {"reportlet": self._rest_reportlet(report_path), "format": fr_format}
         if params:
             request_params.update(params)
 
@@ -788,12 +788,23 @@ class FineReportClient:
             not it.get("is_directory") and (it.get("path") or "").strip("/") == path
             for it in items)
 
+    @staticmethod
+    def _rest_reportlet(report_path: str) -> str:
+        """REST `view/report` 的 reportlet 参数专用：把 `+` 预编码，避开平台的多层 URL 解码。
+
+        平台对 reportlet 会做多次 URL 解码：路径里的 `+` 第一次还原后，后续解码会当空格，
+        模板名带 `+`（如 `…(1+2月).cpt`）就报 11300004 找不到模板。实测把 `+` 预先写成
+        `%252B`（httpx 再编码一层），经平台解码后仍是 `+`，info/datasets/export 都能命中。
+        只用于 REST 读取；远程设计的下载/上传路径不受影响，不要套用。
+        """
+        return str(report_path).lstrip("/").replace("+", "%252B")
+
     def get_report_info(self, report_path: str) -> dict:
         """获取报表文件信息"""
         self._ensure_auth()
         import re
         url = f"{self.config.workspace}/decision/view/report"
-        resp = self._get(url, params={"reportlet": report_path.lstrip("/"), "format": "cpt"})
+        resp = self._get(url, params={"reportlet": self._rest_reportlet(report_path), "format": "cpt"})
         if resp.status_code != 200:
             raise ReportNotFoundError(f"无法读取报表: {report_path}")
         content = resp.text
@@ -830,7 +841,7 @@ class FineReportClient:
         self._ensure_auth()
         import re
         url = f"{self.config.workspace}/decision/view/report"
-        resp = self._get(url, params={"reportlet": report_path.lstrip("/"), "format": "cpt"})
+        resp = self._get(url, params={"reportlet": self._rest_reportlet(report_path), "format": "cpt"})
         if resp.status_code != 200:
             raise ReportNotFoundError(f"无法读取报表: {report_path}")
         # 正常返回是 XML（模板定义）；只有拿到 HTML 页面才是出错页，这时把
