@@ -2,7 +2,7 @@
 name: fanruan-v10
 description: "使用 frcli 命令行工具操作 FineReport V10 报表服务器（帆软决策平台）。覆盖 10 个命令组：server(多实例配置) / report(模板目录·参数·数据集SQL·服务器数据集·模板上传覆盖删除·**本地Demo检索与设计画像 local-examples/local-profile/local-inspect**·**模板从零创作 new/cell/dataset/param/style/table/crosstab/highlight/page/chart/widget/link**) / export(PDF·Excel·Word·图片·CSV·批量) / attach(附件上传下载) / system(版本·健康·模块·权限·登录策略) / **inspect(运行时巡检·模板性能分析·各环节/单元格耗时)** / entry(平台条目·消息) / user(用户·部门·岗位) / schedule(定时任务·执行记录·日志节点树) / rpc(远程设计RPC·只读白名单·写需--yes)。触发词：FineReport、帆软、**本地Demo/样例学习/设计画像/报表选型/信息层级/版式设计/视觉技巧/图表选型/交互设计**、**运行时巡检/模板性能分析/runtime-inspection/性能瓶颈**、报表导出、.cpt、决策平台、定时任务、服务器数据集、数据集字段、**数据集预览**、**函数检索/公式检查/动态默认值**、执行记录、附件、改模板、上传模板、覆盖模板、**画图/图表/柱状图/折线图/饼图、交叉表、条件属性/标红/热力图、参数面板/控件、钻取/超链接、组内小计/占比/同比/环比/累计、页眉页脚/页码/重复标题行**。通过远程设计通道可直接写服务端模板（report upload/delete）或**从零创作报表**（report new/table/cell/dataset，见 references/cpt-authoring.md），不再需要 Designer。导出会真实触发服务端报表计算，产物必须校验魔数并调大超时。"
 metadata:
-  version: 0.11.18
+  version: 0.11.19
   requires:
     bins: ["frcli"]
   cliHelp: "frcli --help"
@@ -1288,6 +1288,7 @@ FR11 服务端的主版本校验会拒绝，与账号权限/密码无关（`serv
 | `frcli: command not found` | 按 `references/install.md` 自举：`python <base>/references/run.py <命令>` 或 `cd <base>/src && python -m frcli <命令>`（零安装） |
 | `这是聚合报表（PolyWorkSheet）` | 先用 `report local-inspect TEMPLATE.cpt --cells` 确认块序号与类型；0.11.0 起支持网格块的编辑命令须明确 `--sheet S --block N`（N 为 1 基序号）。支持命令及非网格块、跨块引用等边界见 §6.29 与 [结构编辑手册](references/cpt-structure.md) |
 | `导出产物魔数不符` / `导出被服务端排队` | 服务端返回的是出错页或 `Dec-Waiting_In_Line` 排队页；重试一次通常即成功，批量要降并发（§6.1） |
+| `--local --apply` 报「写操作未指定范围」，目标却是本地路径 | 0.11.19 前 `report sheet --local` 误把本地源文件当服务端路径过写范围校验；升级即可。其他本地编辑命令（cell/dataset/param/…）一直不要求 `FRCLI_WRITE_SCOPE` |
 | `…错误代码:11300004 没有找到模板文件:…`（报错里 `+` 变成空格） | 模板名含 `+`（如 `(1+2月)`）：REST 通道多层 URL 解码把 `+` 当空格；0.11.18 起 `report info/datasets`、`export *` 自动预编码修复。旧版可临时改名，或改走 `report download/upload`（远程设计通道不受影响） |
 | `读取报表数据集 xxx失败: 错误代码:11300001 数据集 [y] 配置错误…` | 该模板里有坏数据集，平台原文已给出**坏数据集名 + SQL 报错**；这是报表本身的问题，不是 CLI 故障（§6.5） |
 | 导出 `status: ok` 但文件打不开 | 内容其实是 HTML 出错页面：核对魔数，报错里已带平台原文的 `detail-message`（§6.1） |

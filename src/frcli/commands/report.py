@@ -415,7 +415,7 @@ def report_sheet(report_path, do_list, add_name, clone_from, rename, remove_name
       frcli report sheet …/r.cpt --remove 说明 --apply
     """
     try:
-        if apply and not do_list:
+        if apply and not do_list and not local:
             assert_write_scope(report_path, any_path)
         config = _template_config(instance, report_path, local, local_output)
         if do_list:
